@@ -1,6 +1,14 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Quill from 'quill';
 import 'quill/dist/quill.snow.css';
+import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { AnimatePresence } from 'framer-motion';
+import LandingPage from './pages/LandingPage';
+import AboutPage from './pages/AboutPage';
+import FeaturesPage from './pages/FeaturesPage';
+import PricingPage from './pages/PricingPage';
+import LoginPage from './pages/LoginPage';
+import PageWrapper from './components/layout/PageWrapper';
 import {
   Users,
   MessageSquare,
@@ -24,7 +32,7 @@ import {
 } from 'lucide-react';
 
 const MOCK_USERS = [
-  { id: 1, name: 'Alex Rivera', color: '#6366f1', status: 'Typing...' },
+  { id: 1, name: 'Alex Rivera', color: '#6366f1', status: 'Online' },
   { id: 2, name: 'Sarah Chen', color: '#10b981', status: 'Online' },
   { id: 3, name: 'Mike Johnson', color: '#f59e0b', status: 'Idle' },
 ];
@@ -37,12 +45,12 @@ const MOCK_MESSAGES = [
 // --- Cursor Component ---
 const Cursor = ({ x, y, name, color }) => {
   return (
-    <div 
+    <div
       className="remote-cursor"
-      style={{ 
-        left: `${x}px`, 
+      style={{
+        left: `${x}px`,
         top: `${y}px`,
-        '--cursor-color': color 
+        '--cursor-color': color
       }}
     >
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
@@ -56,7 +64,7 @@ const Cursor = ({ x, y, name, color }) => {
 };
 
 // --- Document Editor Component (Direct Quill) ---
-const DocumentEditor = ({ content, setContent }) => {
+const DocumentEditor = ({ tabId, content, onContentChange }) => {
   const quillRef = useRef(null);
   const containerRef = useRef(null);
   const [showToolbar, setShowToolbar] = useState(true);
@@ -99,13 +107,12 @@ const DocumentEditor = ({ content, setContent }) => {
 
     quill.on('text-change', () => {
       // Local sync is handled by Quill internally
-      // We don't need to trigger a parent re-render on every keystroke
     });
 
     // Sync to parent on blur to persist changes
     quill.on('selection-change', (range) => {
       if (!range) {
-        setContent(quill.root.innerHTML);
+        onContentChange(tabId, quill.root.innerHTML);
       }
     });
 
@@ -115,18 +122,19 @@ const DocumentEditor = ({ content, setContent }) => {
       if (containerRef.current) {
         // Final sync before unmount
         if (quillRef.current) {
-          setContent(quillRef.current.root.innerHTML);
+          onContentChange(tabId, quillRef.current.root.innerHTML);
         }
         containerRef.current.innerHTML = '';
       }
     };
-  }, [setContent]);
+  }, [tabId, onContentChange]);
 
   return (
     <div style={{ height: '100%', position: 'relative' }}>
       <button
         className="toolbar-toggle"
         onClick={() => setShowToolbar(!showToolbar)}
+        style={{ top: showToolbar ? '3.5rem' : '0.5rem' }}
         title={showToolbar ? "Hide Toolbar" : "Show Toolbar"}
       >
         {showToolbar ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
@@ -144,7 +152,7 @@ const Whiteboard = ({ sidebarWidth }) => {
   const [color, setColor] = useState('#000000');
   const [tool, setTool] = useState('pencil');
   const contextRef = useRef(null);
-  
+
   // Toolbar drag state
   const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 24 }); // y: 1.5rem = 24px
   const [isDraggingToolbar, setIsDraggingToolbar] = useState(false);
@@ -168,10 +176,10 @@ const Whiteboard = ({ sidebarWidth }) => {
 
   const handleToolbarMouseMove = useCallback((e) => {
     if (!isDraggingToolbar) return;
-    
+
     const newX = e.clientX - dragStartPos.current.x;
     const newY = e.clientY - dragStartPos.current.y;
-    
+
     // Boundary checks
     const parent = canvasRef.current?.parentElement;
     if (parent) {
@@ -269,17 +277,17 @@ const Whiteboard = ({ sidebarWidth }) => {
 
   return (
     <div className="whiteboard-container">
-      <div 
+      <div
         className="whiteboard-toolbar"
-        style={{ 
-          top: `${toolbarPos.y}px`, 
+        style={{
+          top: `${toolbarPos.y}px`,
           left: `${toolbarPos.x}px`,
           transform: 'none', // Override the default center transform
           cursor: isDraggingToolbar ? 'grabbing' : 'default'
         }}
       >
-        <div 
-          className="drag-handle" 
+        <div
+          className="drag-handle"
           onMouseDown={handleToolbarMouseDown}
           style={{ cursor: 'grab', padding: '0 4px', color: 'var(--text-secondary)' }}
         >
@@ -323,18 +331,74 @@ const Whiteboard = ({ sidebarWidth }) => {
   );
 };
 
+
+
 // --- Main App ---
 function App() {
-  const [activeTab, setActiveTab] = useState('document');
-  const [docContent, setDocContent] = useState('<h1>Collaborative App</h1><p>Welcome to our shared document. Feel free to start typing!</p>');
+  const navigate = useNavigate();
+  const location = useLocation();
   const [message, setMessage] = useState('');
   const [sidebarWidth, setSidebarWidth] = useState(280);
   const [chatWidth, setChatWidth] = useState(300);
   const [isFullView, setIsFullView] = useState(false);
-  const [cursors] = useState([
-    { id: 1, name: 'Sarah Chen', color: '#10b981', x: 400, y: 300 },
-    { id: 2, name: 'Mike Johnson', color: '#f59e0b', x: 600, y: 450 },
+
+  // Tab System State
+  const [tabs, setTabs] = useState([
+    { id: '1', type: 'document', title: 'Project Roadmap', content: '<h1>Project Roadmap</h1><p>Start planning here...</p>' },
+    { id: '2', type: 'scribble', title: 'Design Sketch' }
   ]);
+  const [activeTabId, setActiveTabId] = useState('1');
+  const [cursors] = useState([
+    { id: 1, name: 'Sarah Chen', color: '#10b981', x: 400, y: 300, tabId: '1' },
+    { id: 2, name: 'Mike Johnson', color: '#f59e0b', x: 600, y: 450, tabId: '1' },
+    { id: 3, name: 'Alex Rivera', color: '#6366f1', x: 200, y: 200, tabId: '2' },
+  ]);
+
+  // Renaming state
+  const [editingTabId, setEditingTabId] = useState(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  // Add Menu state
+  const [showAddMenu, setShowAddMenu] = useState(false);
+
+  const activeTab = tabs.find(t => t.id === activeTabId) || tabs[0];
+
+  const handleRename = (id) => {
+    setTabs(prev => prev.map(t => t.id === id ? { ...t, title: editingTitle } : t));
+    setEditingTabId(null);
+  };
+
+  const handleRenameKeyDown = (e, id) => {
+    if (e.key === 'Enter') handleRename(id);
+    if (e.key === 'Escape') setEditingTabId(null);
+  };
+
+  const addTab = (type) => {
+    const id = Date.now().toString();
+    const newTab = {
+      id,
+      type,
+      title: type === 'document' ? 'New Document' : 'New Sketch',
+      content: type === 'document' ? '<h1>New Document</h1>' : ''
+    };
+    setTabs([...tabs, newTab]);
+    setActiveTabId(id);
+  };
+
+  const closeTab = (e, id) => {
+    e.stopPropagation();
+    if (tabs.length === 1) return;
+    const newTabs = tabs.filter(t => t.id !== id);
+    setTabs(newTabs);
+    if (activeTabId === id) {
+      setActiveTabId(newTabs[0].id);
+    }
+  };
+
+  const updateTabContent = useCallback((id, newContent) => {
+    setTabs(prev => prev.map(t => t.id === id ? { ...t, content: newContent } : t));
+  }, []);
+
   const [activeResizer, setActiveResizer] = useState(null); // 'sidebar' | 'chat' | null
 
   const startResizingSidebar = useCallback(() => setActiveResizer('sidebar'), []);
@@ -369,142 +433,229 @@ function App() {
     };
   }, [activeResizer, handleMouseMove, stopResizing]);
 
+  const handleStart = () => {
+    navigate('/workspace');
+  };
+
   return (
-    <div className={`app-container ${activeResizer ? 'resizing-active' : ''}`}>
-      {/* Navbar */}
-      <nav className="navbar">
-        <div className="logo-section">
-          <Edit3 size={28} className="logo-icon" />
-          <h1 className="logo-text">Collaborative App</h1>
-        </div>
+    <AnimatePresence mode="wait">
+      <Routes location={location} key={location.pathname}>
+        <Route path="/" element={<LandingPage onStart={handleStart} />} />
+        <Route path="/about" element={<AboutPage onStart={handleStart} />} />
+        <Route path="/features" element={<FeaturesPage onStart={handleStart} />} />
+        <Route path="/pricing" element={<PricingPage onStart={handleStart} />} />
+        <Route path="/login" element={<LoginPage onStart={handleStart} />} />
+        <Route path="/workspace" element={
+          <PageWrapper>
+            <div className={`app-container ${activeResizer ? 'resizing-active' : ''}`}>
+              {/* Navbar */}
+              <nav className="navbar">
+                <div className="logo-section" onClick={() => navigate('/')} style={{ cursor: 'pointer' }}>
+                  <Edit3 size={28} className="logo-icon" />
+                  <h1 className="logo-text">CollabFlow</h1>
+                </div>
 
-        <div className="nav-actions">
-          <div className="room-badge">
-            <Circle size={10} fill="currentColor" className="status-dot" />
-            <span>Room ID: <strong style={{ color: 'var(--accent)' }}>COLLAB-HQ</strong></span>
-          </div>
-          <button className="btn-primary">
-            <Share2 size={18} />
-            <span>Share</span>
-          </button>
-          <button className="icon-btn" onClick={() => setIsFullView(!isFullView)} title={isFullView ? "Exit Full View" : "Full View"}>
-            {isFullView ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
-          </button>
-          <button className="icon-btn">
-            <Settings size={20} />
-          </button>
-        </div>
-      </nav>
-
-      <main className="main-layout">
-        {/* Left Sidebar - Users */}
-        {!isFullView && (
-          <>
-            <aside className="sidebar" style={{ width: `${sidebarWidth}px` }}>
-              <div className="sidebar-header">Collaborators</div>
-              <div className="user-list">
-                {MOCK_USERS.map(user => (
-                  <div key={user.id} className="user-item">
-                    <div
-                      className="avatar"
-                      style={{ backgroundColor: `${user.color}20`, color: user.color, border: `1px solid ${user.color}40` }}
-                    >
-                      {user.name.charAt(0)}
-                    </div>
-                    <div className="user-info">
-                      <span className="user-name">{user.name}</span>
-                      <span className="user-status" style={{ color: user.status === 'Typing...' ? 'var(--accent)' : 'inherit' }}>
-                        {user.status}
-                      </span>
-                    </div>
+                <div className="nav-actions">
+                  <div className="room-badge">
+                    <Circle size={10} fill="currentColor" className="status-dot" />
+                    <span>Room ID: <strong style={{ color: 'var(--accent)' }}>COLLAB-HQ</strong></span>
                   </div>
-                ))}
-              </div>
-            </aside>
-
-            <div
-              className={`sidebar-resizer ${activeResizer === 'sidebar' ? 'active' : ''}`}
-              onMouseDown={startResizingSidebar}
-            />
-          </>
-        )}
-
-        {/* Center - Workspace */}
-        <section className="editor-workspace">
-          <div className="workspace-tabs">
-            <button
-              className={`tab-btn ${activeTab === 'document' ? 'active' : ''}`}
-              onClick={() => setActiveTab('document')}
-            >
-              <FileText size={18} />
-              <span>Text Document</span>
-            </button>
-            <button
-              className={`tab-btn ${activeTab === 'scribble' ? 'active' : ''}`}
-              onClick={() => setActiveTab('scribble')}
-            >
-              <Edit3 size={18} />
-              <span>Scribble Board</span>
-            </button>
-          </div>
-
-          <div className="content-area">
-            {activeTab === 'document' && (
-              <DocumentEditor content={docContent} setContent={setDocContent} />
-            )}
-            {activeTab === 'scribble' && (
-              <Whiteboard sidebarWidth={sidebarWidth} />
-            )}
-          </div>
-
-          {/* Render Remote Cursors */}
-          {cursors.map(c => (
-            <Cursor key={c.id} {...c} />
-          ))}
-        </section>
-
-        {/* Right - Chat */}
-        {!isFullView && (
-          <>
-            <div
-              className={`sidebar-resizer ${activeResizer === 'chat' ? 'active' : ''}`}
-              onMouseDown={startResizingChat}
-              style={{ cursor: 'col-resize' }}
-            />
-            <aside className="chat-panel" style={{ width: `${chatWidth}px` }}>
-              <div className="sidebar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Live Chat</span>
-                <MoreVertical size={16} />
-              </div>
-              
-              <div className="chat-messages">
-                {MOCK_MESSAGES.map(msg => (
-                  <div key={msg.id} className="message">
-                    <span className="message-user">{msg.user}</span>
-                    <div className="message-text">{msg.text}</div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="chat-input-container">
-                <div className="chat-input-wrapper">
-                  <input
-                    type="text"
-                    className="chat-input"
-                    placeholder="Type a message..."
-                    value={message}
-                    onChange={(e) => setMessage(e.target.value)}
-                  />
-                  <button className="icon-btn" style={{ color: 'var(--accent)' }}>
-                    <Send size={18} />
+                  <button className="btn-primary">
+                    <Share2 size={18} />
+                    <span>Share</span>
+                  </button>
+                  <button className="icon-btn" onClick={() => setIsFullView(!isFullView)} title={isFullView ? "Exit Full View" : "Full View"}>
+                    {isFullView ? <Minimize2 size={20} /> : <Maximize2 size={20} />}
+                  </button>
+                  <button className="icon-btn">
+                    <Settings size={20} />
                   </button>
                 </div>
-              </div>
-            </aside>
-          </>
-        )}
-      </main>
-    </div>
+              </nav>
+
+              <main className="main-layout">
+                {/* Left Sidebar - Users */}
+                {!isFullView && (
+                  <>
+                    <aside className="sidebar" style={{ width: `${sidebarWidth}px` }}>
+                      <div className="sidebar-header">Collaborators</div>
+                      <div className="user-list">
+                        {MOCK_USERS.map(user => (
+                          <div key={user.id} className="user-item">
+                            <div
+                              className="avatar"
+                              style={{ backgroundColor: `${user.color}20`, color: user.color, border: `1px solid ${user.color}40` }}
+                            >
+                              {user.name.charAt(0)}
+                            </div>
+                            <div className="user-info">
+                              <span className="user-name">{user.name}</span>
+                              <span className="user-status" style={{ color: user.status === 'Typing...' ? 'var(--accent)' : 'inherit' }}>
+                                {user.status}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </aside>
+
+                    <div
+                      className={`sidebar-resizer ${activeResizer === 'sidebar' ? 'active' : ''}`}
+                      onMouseDown={startResizingSidebar}
+                    />
+                  </>
+                )}
+
+                {/* Center - Workspace */}
+                <section className="editor-workspace">
+                  <div className="workspace-header">
+                    <div className="workspace-tabs-container">
+                      <div className="workspace-tabs">
+                        {tabs.map(tab => (
+                          <div
+                            key={tab.id}
+                            className={`tab-item ${activeTabId === tab.id ? 'active' : ''} ${editingTabId === tab.id ? 'editing' : ''}`}
+                            onClick={() => setActiveTabId(tab.id)}
+                            onDoubleClick={() => {
+                              setEditingTabId(tab.id);
+                              setEditingTitle(tab.title);
+                            }}
+                          >
+                            {editingTabId === tab.id ? (
+                              <input
+                                autoFocus
+                                className="tab-rename-input"
+                                value={editingTitle}
+                                onChange={(e) => setEditingTitle(e.target.value)}
+                                onBlur={() => handleRename(tab.id)}
+                                onKeyDown={(e) => handleRenameKeyDown(e, tab.id)}
+                                onClick={(e) => e.stopPropagation()}
+                              />
+                            ) : (
+                              <span className="tab-title">{tab.title}</span>
+                            )}
+
+                            {/* Presence indicator for this tab */}
+                            <div className="tab-presence">
+                              {/* Your own presence */}
+                              {activeTabId === tab.id && (
+                                <div
+                                  className="presence-dot self"
+                                  title="You are here"
+                                />
+                              )}
+                              {/* Other users' presence */}
+                              {cursors.filter(c => c.tabId === tab.id).map(c => (
+                                <div
+                                  key={c.id}
+                                  className="presence-dot"
+                                  style={{ backgroundColor: c.color }}
+                                  title={`${c.name} is here`}
+                                />
+                              ))}
+                            </div>
+
+                            <button className="tab-close" onClick={(e) => closeTab(e, tab.id)}>×</button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="tab-actions">
+                      <div className="add-tab-container">
+                        <button
+                          className={`add-tab-btn ${showAddMenu ? 'active' : ''}`}
+                          onClick={() => setShowAddMenu(!showAddMenu)}
+                          title="Add Workspace"
+                        >
+                          +
+                        </button>
+
+                        {showAddMenu && (
+                          <div className="add-tab-dropdown">
+                            <button className="dropdown-item" onClick={() => { addTab('document'); setShowAddMenu(false); }}>
+                              <FileText size={14} />
+                              <span>Text Document</span>
+                            </button>
+                            <button className="dropdown-item" onClick={() => { addTab('scribble'); setShowAddMenu(false); }}>
+                              <Edit3 size={14} />
+                              <span>Scribble Board</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="content-area">
+                    {activeTab.type === 'document' && (
+                      <DocumentEditor 
+                        key={activeTab.id}
+                        tabId={activeTab.id}
+                        content={activeTab.content} 
+                        onContentChange={updateTabContent} 
+                      />
+                    )}
+                    {activeTab.type === 'scribble' && (
+                      <Whiteboard key={activeTab.id} sidebarWidth={sidebarWidth} />
+                    )}
+                  </div>
+
+                  {/* Render Remote Cursors for this tab only */}
+                  {cursors
+                    .filter(c => c.tabId === activeTabId)
+                    .map(c => (
+                      <Cursor key={c.id} {...c} />
+                    ))
+                  }
+                </section>
+
+                {/* Right - Chat */}
+                {!isFullView && (
+                  <>
+                    <div
+                      className={`sidebar-resizer ${activeResizer === 'chat' ? 'active' : ''}`}
+                      onMouseDown={startResizingChat}
+                      style={{ cursor: 'col-resize' }}
+                    />
+                    <aside className="chat-panel" style={{ width: `${chatWidth}px` }}>
+                      <div className="sidebar-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span>Live Chat</span>
+                        <MoreVertical size={16} />
+                      </div>
+
+                      <div className="chat-messages">
+                        {MOCK_MESSAGES.map(msg => (
+                          <div key={msg.id} className="message">
+                            <span className="message-user">{msg.user}</span>
+                            <div className="message-text">{msg.text}</div>
+                          </div>
+                        ))}
+                      </div>
+
+                      <div className="chat-input-container">
+                        <div className="chat-input-wrapper">
+                          <input
+                            type="text"
+                            className="chat-input"
+                            placeholder="Type a message..."
+                            value={message}
+                            onChange={(e) => setMessage(e.target.value)}
+                          />
+                          <button className="icon-btn" style={{ color: 'var(--accent)' }}>
+                            <Send size={18} />
+                          </button>
+                        </div>
+                      </div>
+                    </aside>
+                  </>
+                )}
+              </main>
+            </div>
+          </PageWrapper>
+        } />
+      </Routes>
+    </AnimatePresence>
   );
 }
 
