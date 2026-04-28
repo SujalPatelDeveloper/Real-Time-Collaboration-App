@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Quill from 'quill';
 import 'quill/dist/quill.snow.css';
+import Editor from '@monaco-editor/react';
 import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
 import { AnimatePresence } from 'framer-motion';
 import LandingPage from './pages/LandingPage';
@@ -151,6 +152,53 @@ const DocumentEditor = ({ tabId, content, onContentChange }) => {
         <span>{showToolbar ? "Hide Tools" : "Show Tools"}</span>
       </button>
       <div ref={containerRef} style={{ height: '100%' }} />
+    </div>
+  );
+};
+
+// --- Code Editor Component ---
+const CodeEditor = ({ tabId, content, language, onContentChange, onLanguageChange }) => {
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div className="editor-toolbar" style={{ padding: '0.5rem 1.5rem', background: 'var(--bg-secondary)', display: 'flex', gap: '0.5rem', alignItems: 'center', borderBottom: '1px solid var(--border)' }}>
+        <label style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>Language:</label>
+        <select 
+          value={language} 
+          onChange={(e) => onLanguageChange(tabId, e.target.value)}
+          style={{ 
+            padding: '0.4rem 0.8rem', 
+            borderRadius: '6px', 
+            background: 'var(--bg-tertiary)', 
+            color: 'var(--text-primary)', 
+            border: '1px solid var(--border)',
+            outline: 'none',
+            fontSize: '0.8125rem',
+            cursor: 'pointer'
+          }}
+        >
+          <option value="javascript">JavaScript</option>
+          <option value="typescript">TypeScript</option>
+          <option value="html">HTML</option>
+          <option value="css">CSS</option>
+          <option value="python">Python</option>
+          <option value="json">JSON</option>
+        </select>
+      </div>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <Editor
+          height="100%"
+          language={language}
+          theme="vs-dark"
+          value={content}
+          onChange={(value) => onContentChange(tabId, value || '')}
+          options={{
+            minimap: { enabled: false },
+            fontSize: 14,
+            automaticLayout: true,
+            padding: { top: 16, bottom: 16 },
+          }}
+        />
+      </div>
     </div>
   );
 };
@@ -406,11 +454,52 @@ function App() {
     const newTab = {
       id,
       type,
-      title: type === 'document' ? 'New Document' : 'New Sketch',
-      content: type === 'document' ? '<h1>New Document</h1>' : ''
+      title: type === 'document' ? 'New Document' : type === 'code' ? 'New Script' : 'New Sketch',
+      content: type === 'document' ? '<h1>New Document</h1>' : type === 'code' ? '// Start coding here...\n' : '',
+      language: type === 'code' ? 'javascript' : undefined
     };
     setTabs([...tabs, newTab]);
     setActiveTabId(id);
+  };
+
+  const handleExport = () => {
+    if (activeTab.type === 'document') {
+      const element = document.createElement("a");
+      const file = new Blob([activeTab.content], {type: 'text/html'});
+      element.href = URL.createObjectURL(file);
+      element.download = `${activeTab.title}.html`;
+      document.body.appendChild(element);
+      element.click();
+      document.body.removeChild(element);
+    } else if (activeTab.type === 'code') {
+      const extMap = {
+        javascript: 'js',
+        typescript: 'ts',
+        html: 'html',
+        css: 'css',
+        python: 'py',
+        json: 'json'
+      };
+      const ext = extMap[activeTab.language] || 'txt';
+      const element = document.createElement("a");
+      const file = new Blob([activeTab.content], {type: 'text/plain'});
+      element.href = URL.createObjectURL(file);
+      element.download = `${activeTab.title}.${ext}`;
+      document.body.appendChild(element);
+      element.click();
+      document.body.removeChild(element);
+    } else if (activeTab.type === 'scribble') {
+      const canvas = document.querySelector('.whiteboard-container canvas');
+      if (canvas) {
+        const image = canvas.toDataURL("image/png");
+        const element = document.createElement("a");
+        element.href = image;
+        element.download = `${activeTab.title}.png`;
+        document.body.appendChild(element);
+        element.click();
+        document.body.removeChild(element);
+      }
+    }
   };
 
   const closeTab = (e, id) => {
@@ -425,6 +514,10 @@ function App() {
 
   const updateTabContent = useCallback((id, newContent) => {
     setTabs(prev => prev.map(t => t.id === id ? { ...t, content: newContent } : t));
+  }, []);
+
+  const updateTabLanguage = useCallback((id, newLanguage) => {
+    setTabs(prev => prev.map(t => t.id === id ? { ...t, language: newLanguage } : t));
   }, []);
 
   const [activeResizer, setActiveResizer] = useState(null); // 'sidebar' | 'chat' | null
@@ -490,6 +583,10 @@ function App() {
                     <span>Room ID: <strong style={{ color: 'var(--accent)' }}>COLLAB-HQ</strong></span>
                   </div>
                   <ThemeToggle />
+                  <button className="btn-primary" onClick={handleExport} style={{ background: 'var(--bg-tertiary)', color: 'var(--text-primary)', border: '1px solid var(--border)' }}>
+                    <Download size={18} />
+                    <span>Export {activeTab.type === 'code' ? `(.${{javascript:'js', typescript:'ts', html:'html', css:'css', python:'py', json:'json'}[activeTab.language] || 'txt'})` : activeTab.type === 'document' ? '(.html)' : '(.png)'}</span>
+                  </button>
                   <button className="btn-primary">
                     <Share2 size={18} />
                     <span>Share</span>
@@ -607,6 +704,10 @@ function App() {
                               <FileText size={14} />
                               <span>Text Document</span>
                             </button>
+                            <button className="dropdown-item" onClick={() => { addTab('code'); setShowAddMenu(false); }}>
+                              <Layout size={14} />
+                              <span>Code Workspace</span>
+                            </button>
                             <button className="dropdown-item" onClick={() => { addTab('scribble'); setShowAddMenu(false); }}>
                               <Edit3 size={14} />
                               <span>Scribble Board</span>
@@ -624,6 +725,16 @@ function App() {
                         tabId={activeTab.id}
                         content={activeTab.content} 
                         onContentChange={updateTabContent} 
+                      />
+                    )}
+                    {activeTab.type === 'code' && (
+                      <CodeEditor 
+                        key={activeTab.id}
+                        tabId={activeTab.id}
+                        content={activeTab.content} 
+                        language={activeTab.language || 'javascript'}
+                        onContentChange={updateTabContent} 
+                        onLanguageChange={updateTabLanguage}
                       />
                     )}
                     {activeTab.type === 'scribble' && (

@@ -4,6 +4,7 @@ import Footer from '../components/layout/Footer';
 import PageWrapper from '../components/layout/PageWrapper';
 import { motion } from 'framer-motion';
 import { FileText, Edit3, MessageSquare, Zap, Shield, Globe } from 'lucide-react';
+import './LandingPage.css';
 
 const features = [
   { icon: <FileText size={32} />, title: "Collaborative Editing", desc: "Write together in real-time with rich text support and multi-tab management." },
@@ -51,7 +52,7 @@ const FeaturesPage = ({ onStart }) => {
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
               >
-                <div className="feature-icon" style={{ backgroundColor: 'rgba(99, 102, 241, 0.1)', color: '#6366f1' }}>
+                <div className="feature-icon" style={{ backgroundColor: 'var(--accent-glow)', color: 'var(--accent)' }}>
                   {f.icon}
                 </div>
                 <h3>{f.title}</h3>

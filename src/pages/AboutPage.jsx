@@ -1,22 +1,25 @@
 import React from 'react';
 import Navbar from '../components/layout/Navbar';
 import Footer from '../components/layout/Footer';
-import { Shield, Zap, Globe, Sparkles } from 'lucide-react';
+import PageWrapper from '../components/layout/PageWrapper';
+import { Shield, Zap, Globe } from 'lucide-react';
+import './LandingPage.css';
 
 const AboutPage = ({ onStart }) => {
   return (
-    <div className="landing-container">
-      <Navbar onStart={onStart} />
-      
-      <main className="landing-hero" style={{ minHeight: '400px', textAlign: 'center', flexDirection: 'column' }}>
-        <h1 className="hero-title">Our Mission</h1>
-        <p className="hero-subtitle" style={{ maxWidth: '800px' }}>
-          We're on a mission to make collaboration effortless, beautiful, and accessible to everyone. 
-          Our platform brings together the best tools for modern teams to create, innovate, and grow.
-        </p>
-      </main>
+    <PageWrapper>
+      <div className="landing-container">
+        <Navbar onStart={onStart} />
+        
+        <section className="pricing-header">
+          <h1 className="hero-title">Our Mission</h1>
+          <p className="hero-subtitle">
+            We're on a mission to make collaboration effortless, beautiful, and accessible to everyone. 
+            Our platform brings together the best tools for modern teams to create, innovate, and grow.
+          </p>
+        </section>
 
-      <section className="landing-features" style={{ marginTop: '0' }}>
+        <section className="landing-features" style={{ marginTop: '0' }}>
         <div className="features-grid">
           <div className="feature-card">
             <div className="feature-icon" style={{ backgroundColor: 'rgba(99, 102, 241, 0.1)', color: '#6366f1' }}>
@@ -42,8 +45,9 @@ const AboutPage = ({ onStart }) => {
         </div>
       </section>
 
-      <Footer />
-    </div>
+        <Footer />
+      </div>
+    </PageWrapper>
   );
 };
 

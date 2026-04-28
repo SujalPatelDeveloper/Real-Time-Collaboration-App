@@ -4,6 +4,7 @@ import Footer from '../components/layout/Footer';
 import PageWrapper from '../components/layout/PageWrapper';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
+import './LandingPage.css';
 
 const plans = [
   { name: "Starter", price: "$0", features: ["Up to 3 projects", "Standard editor", "Basic whiteboards", "Public sharing"] },
@@ -17,35 +18,37 @@ const PricingPage = ({ onStart }) => {
       <div className="landing-container">
         <Navbar onStart={onStart} />
         
-        <section className="landing-hero" style={{ minHeight: '300px', textAlign: 'center', flexDirection: 'column' }}>
-          <h1 className="hero-title">Simple <span className="text-gradient">Pricing</span></h1>
-          <p className="hero-subtitle">Choose the plan that's right for your team.</p>
+        <section className="pricing-header">
+          <h1 className="hero-title">Flexible Plans for <br /> <span className="text-gradient">Every Team</span></h1>
+          <p className="hero-subtitle">Get started for free, scale up whenever your workflows grow. No hidden commitments or setup friction.</p>
         </section>
 
-        <section className="landing-features" style={{ marginTop: '0' }}>
-          <div className="features-grid">
+        <section className="pricing-section">
+          <div className="pricing-grid">
             {plans.map((p, i) => (
               <motion.div 
                 key={i} 
-                className={`feature-card ${p.popular ? 'active' : ''}`}
+                className={`pricing-card ${p.popular ? 'popular' : ''}`}
                 initial={{ opacity: 0, y: 30 }}
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ delay: i * 0.1 }}
-                style={{ border: p.popular ? '2px solid var(--accent)' : '1px solid var(--border)', position: 'relative' }}
               >
-                {p.popular && <span style={{ position: 'absolute', top: '-12px', left: '50%', transform: 'translateX(-50%)', backgroundColor: 'var(--accent)', color: 'white', padding: '2px 12px', borderRadius: '100px', fontSize: '0.75rem', fontWeight: '700' }}>MOST POPULAR</span>}
-                <h3 style={{ fontSize: '1.25rem', color: 'var(--text-secondary)' }}>{p.name}</h3>
-                <div style={{ fontSize: '3rem', fontWeight: '800', margin: '1.5rem 0' }}>{p.price}<span style={{ fontSize: '1rem', color: 'var(--text-secondary)' }}>/mo</span></div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '2rem' }}>
+                {p.popular && <span className="popular-badge">MOST POPULAR</span>}
+                <h3 className="pricing-name">{p.name}</h3>
+                <div className="pricing-price">
+                  {p.price}
+                  <span>/mo</span>
+                </div>
+                <div className="pricing-features">
                   {p.features.map((f, fi) => (
-                    <div key={fi} style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', fontSize: '0.875rem' }}>
+                    <div key={fi} className="pricing-feature-item">
                       <Check size={16} color="var(--success)" />
                       <span>{f}</span>
                     </div>
                   ))}
                 </div>
-                <button className={p.popular ? 'btn-primary' : 'btn-secondary'} style={{ width: '100%', padding: '0.875rem' }} onClick={onStart}>
+                <button className={`pricing-btn ${p.popular ? 'btn-primary' : 'btn-secondary'}`} onClick={onStart}>
                   Choose {p.name}
                 </button>
               </motion.div>
