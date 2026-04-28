@@ -8,7 +8,10 @@ import AboutPage from './pages/AboutPage';
 import FeaturesPage from './pages/FeaturesPage';
 import PricingPage from './pages/PricingPage';
 import LoginPage from './pages/LoginPage';
+import './components/layout/Navbar.css';
 import PageWrapper from './components/layout/PageWrapper';
+import ScrollToTop from './components/layout/ScrollToTop';
+import ThemeToggle from './components/layout/ThemeToggle';
 import {
   Users,
   MessageSquare,
@@ -43,10 +46,10 @@ const MOCK_MESSAGES = [
 ];
 
 // --- Cursor Component ---
-const Cursor = ({ x, y, name, color }) => {
+const Cursor = ({ x, y, name, color, isTyping }) => {
   return (
     <div
-      className="remote-cursor"
+      className={`remote-cursor ${isTyping ? 'is-typing' : ''}`}
       style={{
         left: `${x}px`,
         top: `${y}px`,
@@ -57,7 +60,14 @@ const Cursor = ({ x, y, name, color }) => {
         <path d="M0 0V11L3 8L6 14L8 13L5 7H10L0 0Z" fill={color} />
       </svg>
       <div className="cursor-label" style={{ backgroundColor: color }}>
-        {name}
+        <span className="cursor-name">{name}</span>
+        {isTyping && (
+          <div className="typing-dots">
+            <span></span>
+            <span></span>
+            <span></span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -348,11 +358,29 @@ function App() {
     { id: '2', type: 'scribble', title: 'Design Sketch' }
   ]);
   const [activeTabId, setActiveTabId] = useState('1');
-  const [cursors] = useState([
-    { id: 1, name: 'Sarah Chen', color: '#10b981', x: 400, y: 300, tabId: '1' },
-    { id: 2, name: 'Mike Johnson', color: '#f59e0b', x: 600, y: 450, tabId: '1' },
-    { id: 3, name: 'Alex Rivera', color: '#6366f1', x: 200, y: 200, tabId: '2' },
+  const [cursors, setCursors] = useState([
+    { id: 1, name: 'Sarah Chen', color: '#10b981', x: 400, y: 300, tabId: '1', isTyping: true },
+    { id: 2, name: 'Mike Johnson', color: '#f59e0b', x: 600, y: 450, tabId: '1', isTyping: false },
+    { id: 3, name: 'Alex Rivera', color: '#6366f1', x: 200, y: 200, tabId: '2', isTyping: true },
   ]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCursors(prev =>
+        prev.map(c => {
+          const dx = (Math.random() - 0.5) * 60;
+          const dy = (Math.random() - 0.5) * 60;
+          return {
+            ...c,
+            x: Math.max(50, Math.min(900, c.x + dx)),
+            y: Math.max(100, Math.min(500, c.y + dy)),
+            isTyping: Math.random() > 0.6 ? !c.isTyping : c.isTyping
+          };
+        })
+      );
+    }, 1200);
+    return () => clearInterval(interval);
+  }, []);
 
   // Renaming state
   const [editingTabId, setEditingTabId] = useState(null);
@@ -438,8 +466,9 @@ function App() {
   };
 
   return (
-    <AnimatePresence mode="wait">
-      <Routes location={location} key={location.pathname}>
+    <>
+      <AnimatePresence mode="wait">
+        <Routes location={location} key={location.pathname}>
         <Route path="/" element={<LandingPage onStart={handleStart} />} />
         <Route path="/about" element={<AboutPage onStart={handleStart} />} />
         <Route path="/features" element={<FeaturesPage onStart={handleStart} />} />
@@ -460,6 +489,7 @@ function App() {
                     <Circle size={10} fill="currentColor" className="status-dot" />
                     <span>Room ID: <strong style={{ color: 'var(--accent)' }}>COLLAB-HQ</strong></span>
                   </div>
+                  <ThemeToggle />
                   <button className="btn-primary">
                     <Share2 size={18} />
                     <span>Share</span>
@@ -655,7 +685,9 @@ function App() {
           </PageWrapper>
         } />
       </Routes>
-    </AnimatePresence>
+      </AnimatePresence>
+      <ScrollToTop />
+    </>
   );
 }
 

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Edit3 } from 'lucide-react';
+import './Footer.css';
 
 const Footer = () => {
   return (
