@@ -4,18 +4,47 @@ import Footer from '../components/layout/Footer';
 import PageWrapper from '../components/layout/PageWrapper';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, LogIn, UserPlus, Eye, EyeOff } from 'lucide-react';
+import { supabase } from '../supabaseClient';
 
 const LoginPage = ({ onStart }) => {
   const [isLogin, setIsLogin] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    // Placeholder for auth logic
-    console.log(`${isLogin ? 'Login' : 'Sign Up'} with:`, { email, password });
-    onStart(); // Redirect to workspace for demo purposes
+    setErrorMsg('');
+
+    try {
+      if (isLogin) {
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        if (error) throw error;
+        console.log('Logged In:', data);
+        onStart();
+      } else {
+        const { data, error } = await supabase.auth.signUp({ email, password });
+        if (error) throw error;
+        console.log('Signed Up:', data);
+        alert('Signup successful! Check email for confirmation.');
+        setIsLogin(true);
+      }
+    } catch (error) {
+      setErrorMsg(error.message || 'Auth failure');
+    }
+  };
+
+  const handleGitHubLogin = async () => {
+    setErrorMsg('');
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: 'github',
+      });
+      if (error) throw error;
+    } catch (error) {
+      setErrorMsg(error.message || 'GitHub Auth failure');
+    }
   };
 
   return (
@@ -46,6 +75,12 @@ const LoginPage = ({ onStart }) => {
                 </p>
               </motion.div>
             </AnimatePresence>
+            
+            {errorMsg && (
+              <div style={{ background: 'rgba(239, 68, 68, 0.1)', color: '#ef4444', padding: '0.75rem', borderRadius: '8px', fontSize: '0.875rem', marginBottom: '1.5rem', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+                {errorMsg}
+              </div>
+            )}
             
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', textAlign: 'left' }}>
               <div className="input-group">
@@ -95,7 +130,12 @@ const LoginPage = ({ onStart }) => {
                 <div style={{ height: '1px', background: 'var(--border)', flex: 1 }}></div>
               </div>
 
-              <button type="button" className="btn-secondary" style={{ width: '100%', padding: '0.875rem', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem' }}>
+              <button 
+                type="button" 
+                className="btn-secondary" 
+                onClick={handleGitHubLogin}
+                style={{ width: '100%', padding: '0.875rem', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '0.5rem' }}
+              >
                 <LogIn size={20} /> Continue with GitHub
               </button>
             </form>

@@ -2,8 +2,10 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Quill from 'quill';
 import 'quill/dist/quill.snow.css';
 import Editor from '@monaco-editor/react';
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
+import { io } from 'socket.io-client';
 import { AnimatePresence } from 'framer-motion';
+import { supabase } from './supabaseClient';
 import LandingPage from './pages/LandingPage';
 import AboutPage from './pages/AboutPage';
 import FeaturesPage from './pages/FeaturesPage';
@@ -204,12 +206,13 @@ const CodeEditor = ({ tabId, content, language, onContentChange, onLanguageChang
 };
 
 // --- Whiteboard Component ---
-const Whiteboard = ({ sidebarWidth }) => {
+const Whiteboard = ({ sidebarWidth, socket, roomId, initialPaths }) => {
   const canvasRef = useRef(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState('#000000');
   const [tool, setTool] = useState('pencil');
   const contextRef = useRef(null);
+  const [prevPos, setPrevPos] = useState({ x: 0, y: 0 });
 
   // Toolbar drag state
   const [toolbarPos, setToolbarPos] = useState({ x: 0, y: 24 }); // y: 1.5rem = 24px
@@ -297,6 +300,19 @@ const Whiteboard = ({ sidebarWidth }) => {
       context.fillStyle = "white";
       context.fillRect(0, 0, canvas.width, canvas.height);
       context.drawImage(tempCanvas, 0, 0, canvas.width / 2, canvas.height / 2);
+
+      if (initialPaths && initialPaths.length > 0) {
+        initialPaths.forEach(path => {
+          context.strokeStyle = path.color;
+          context.lineWidth = path.lineWidth;
+          context.beginPath();
+          context.moveTo(path.prevX, path.prevY);
+          context.lineTo(path.x, path.y);
+          context.stroke();
+        });
+        context.strokeStyle = color;
+        context.lineWidth = tool === 'eraser' ? 20 : 3;
+      }
     };
 
     resizeCanvas();
@@ -305,20 +321,77 @@ const Whiteboard = ({ sidebarWidth }) => {
     return () => window.removeEventListener('resize', resizeCanvas);
   }, [color, sidebarWidth]); // Re-bind if color or sidebar size changes
 
+  useEffect(() => {
+    if (!socket || !socket.current) return;
+    
+    const handleDrawSync = ({ drawData }) => {
+      if (!contextRef.current) return;
+      const ctx = contextRef.current;
+      const currentStrokeStyle = ctx.strokeStyle;
+      const currentLineWidth = ctx.lineWidth;
+      
+      ctx.strokeStyle = drawData.color;
+      ctx.lineWidth = drawData.lineWidth;
+      ctx.beginPath();
+      ctx.moveTo(drawData.prevX, drawData.prevY);
+      ctx.lineTo(drawData.x, drawData.y);
+      ctx.stroke();
+      
+      // Restore original local settings
+      ctx.strokeStyle = currentStrokeStyle;
+      ctx.lineWidth = currentLineWidth;
+    };
+    
+    const handleClearSync = () => {
+      const canvas = canvasRef.current;
+      if (canvas) {
+        const context = canvas.getContext('2d');
+        context.fillStyle = "white";
+        context.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    };
+
+    socket.current.on('draw-sync', handleDrawSync);
+    socket.current.on('clear-canvas-sync', handleClearSync);
+
+    return () => {
+      socket.current.off('draw-sync', handleDrawSync);
+      socket.current.off('clear-canvas-sync', handleClearSync);
+    };
+  }, [socket]);
+
   const startDrawing = ({ nativeEvent }) => {
     const { offsetX, offsetY } = nativeEvent;
     contextRef.current.beginPath();
     contextRef.current.moveTo(offsetX, offsetY);
     setIsDrawing(true);
+    setPrevPos({ x: offsetX, y: offsetY });
   };
 
   const draw = ({ nativeEvent }) => {
     if (!isDrawing) return;
     const { offsetX, offsetY } = nativeEvent;
-    contextRef.current.strokeStyle = tool === 'eraser' ? '#ffffff' : color;
-    contextRef.current.lineWidth = tool === 'eraser' ? 20 : 3;
-    contextRef.current.lineTo(offsetX, offsetY);
+    const drawData = {
+      prevX: prevPos.x,
+      prevY: prevPos.y,
+      x: offsetX,
+      y: offsetY,
+      color: tool === 'eraser' ? '#ffffff' : color,
+      lineWidth: tool === 'eraser' ? 20 : 3
+    };
+    
+    if (socket && socket.current) {
+      socket.current.emit('draw', { roomId, drawData });
+    }
+
+    contextRef.current.strokeStyle = drawData.color;
+    contextRef.current.lineWidth = drawData.lineWidth;
+    contextRef.current.beginPath();
+    contextRef.current.moveTo(drawData.prevX, drawData.prevY);
+    contextRef.current.lineTo(drawData.x, drawData.y);
     contextRef.current.stroke();
+    
+    setPrevPos({ x: offsetX, y: offsetY });
   };
 
   const stopDrawing = () => {
@@ -331,6 +404,10 @@ const Whiteboard = ({ sidebarWidth }) => {
     const context = canvas.getContext('2d');
     context.fillStyle = "white";
     context.fillRect(0, 0, canvas.width, canvas.height);
+    
+    if (socket && socket.current) {
+      socket.current.emit('clear-canvas', { roomId });
+    }
   };
 
   return (
@@ -400,35 +477,81 @@ function App() {
   const [chatWidth, setChatWidth] = useState(300);
   const [isFullView, setIsFullView] = useState(false);
 
+  const [collaborators, setCollaborators] = useState(MOCK_USERS);
+  const [chatMessages, setChatMessages] = useState(MOCK_MESSAGES);
+  const socket = useRef(null);
+
   // Tab System State
   const [tabs, setTabs] = useState([
     { id: '1', type: 'document', title: 'Project Roadmap', content: '<h1>Project Roadmap</h1><p>Start planning here...</p>' },
     { id: '2', type: 'scribble', title: 'Design Sketch' }
   ]);
   const [activeTabId, setActiveTabId] = useState('1');
-  const [cursors, setCursors] = useState([
-    { id: 1, name: 'Sarah Chen', color: '#10b981', x: 400, y: 300, tabId: '1', isTyping: true },
-    { id: 2, name: 'Mike Johnson', color: '#f59e0b', x: 600, y: 450, tabId: '1', isTyping: false },
-    { id: 3, name: 'Alex Rivera', color: '#6366f1', x: 200, y: 200, tabId: '2', isTyping: true },
-  ]);
+  const [cursors, setCursors] = useState([]);
+  const [savedPaths, setSavedPaths] = useState([]);
+  const [session, setSession] = useState(null);
 
   useEffect(() => {
-    const interval = setInterval(() => {
-      setCursors(prev =>
-        prev.map(c => {
-          const dx = (Math.random() - 0.5) * 60;
-          const dy = (Math.random() - 0.5) * 60;
-          return {
-            ...c,
-            x: Math.max(50, Math.min(900, c.x + dx)),
-            y: Math.max(100, Math.min(500, c.y + dy)),
-            isTyping: Math.random() > 0.6 ? !c.isTyping : c.isTyping
-          };
-        })
-      );
-    }, 1200);
-    return () => clearInterval(interval);
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      setSession(session);
+    });
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setSession(session);
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const backendUrl = import.meta.env.VITE_BACKEND_URL || 'http://localhost:3001';
+    socket.current = io(backendUrl);
+
+    const username = `User-${Math.floor(Math.random() * 1000)}`;
+    socket.current.emit('join-room', { roomId: 'COLLAB-HQ', username });
+
+    socket.current.on('room-users', (users) => {
+      setCollaborators(users);
+    });
+
+    socket.current.on('init-state', ({ tabs: savedTabs, messages, paths }) => {
+      if (messages && messages.length > 0) {
+        setChatMessages(messages);
+      }
+      if (savedTabs && savedTabs.length > 0) {
+        setTabs(savedTabs);
+      }
+      if (paths && paths.length > 0) {
+        setSavedPaths(paths);
+      }
+    });
+
+    socket.current.on('content-sync', ({ tabId, content }) => {
+      setTabs(prev => prev.map(t => t.id === tabId ? { ...t, content } : t));
+    });
+
+    socket.current.on('cursor-sync', (cursorData) => {
+      setCursors(prev => {
+        const filtered = prev.filter(c => c.id !== cursorData.id);
+        return [...filtered, cursorData];
+      });
+    });
+
+    socket.current.on('new-message', (msg) => {
+      setChatMessages(prev => [...prev, msg]);
+    });
+
+    return () => {
+      if (socket.current) socket.current.disconnect();
+    };
+  }, []);
+
+  const handleSendMessage = () => {
+    if (message.trim() && socket.current) {
+      socket.current.emit('send-message', { roomId: 'COLLAB-HQ', message });
+      setMessage('');
+    }
+  };
 
   // Renaming state
   const [editingTabId, setEditingTabId] = useState(null);
@@ -514,6 +637,9 @@ function App() {
 
   const updateTabContent = useCallback((id, newContent) => {
     setTabs(prev => prev.map(t => t.id === id ? { ...t, content: newContent } : t));
+    if (socket.current) {
+      socket.current.emit('content-change', { roomId: 'COLLAB-HQ', tabId: id, content: newContent });
+    }
   }, []);
 
   const updateTabLanguage = useCallback((id, newLanguage) => {
@@ -567,7 +693,7 @@ function App() {
         <Route path="/features" element={<FeaturesPage onStart={handleStart} />} />
         <Route path="/pricing" element={<PricingPage onStart={handleStart} />} />
         <Route path="/login" element={<LoginPage onStart={handleStart} />} />
-        <Route path="/workspace" element={
+        <Route path="/workspace" element={session ? (
           <PageWrapper>
             <div className={`app-container ${activeResizer ? 'resizing-active' : ''}`}>
               {/* Navbar */}
@@ -607,7 +733,7 @@ function App() {
                     <aside className="sidebar" style={{ width: `${sidebarWidth}px` }}>
                       <div className="sidebar-header">Collaborators</div>
                       <div className="user-list">
-                        {MOCK_USERS.map(user => (
+                        {collaborators.map(user => (
                           <div key={user.id} className="user-item">
                             <div
                               className="avatar"
@@ -738,7 +864,7 @@ function App() {
                       />
                     )}
                     {activeTab.type === 'scribble' && (
-                      <Whiteboard key={activeTab.id} sidebarWidth={sidebarWidth} />
+                      <Whiteboard key={activeTab.id} sidebarWidth={sidebarWidth} socket={socket} roomId="COLLAB-HQ" initialPaths={savedPaths} />
                     )}
                   </div>
 
@@ -766,7 +892,7 @@ function App() {
                       </div>
 
                       <div className="chat-messages">
-                        {MOCK_MESSAGES.map(msg => (
+                        {chatMessages.map(msg => (
                           <div key={msg.id} className="message">
                             <span className="message-user">{msg.user}</span>
                             <div className="message-text">{msg.text}</div>
@@ -782,8 +908,9 @@ function App() {
                             placeholder="Type a message..."
                             value={message}
                             onChange={(e) => setMessage(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
                           />
-                          <button className="icon-btn" style={{ color: 'var(--accent)' }}>
+                          <button className="icon-btn" style={{ color: 'var(--accent)' }} onClick={handleSendMessage}>
                             <Send size={18} />
                           </button>
                         </div>
@@ -794,7 +921,7 @@ function App() {
               </main>
             </div>
           </PageWrapper>
-        } />
+         ) : <Navigate to="/login" replace />} />
       </Routes>
       </AnimatePresence>
       <ScrollToTop />

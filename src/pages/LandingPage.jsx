@@ -180,10 +180,12 @@ const LandingPage = ({ onStart }) => {
             <div className="stat-number">10M+</div>
             <div className="stat-label">Real-time Syncs Daily</div>
           </div>
+          <div className="stat-divider" />
           <div className="stat-item">
             <div className="stat-number">99.9%</div>
             <div className="stat-label">Uptime Guarantee</div>
           </div>
+          <div className="stat-divider" />
           <div className="stat-item">
             <div className="stat-number">50k+</div>
             <div className="stat-label">Active Collaborators</div>
